@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro Vision V3 | Upscale & Extract</title>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=Roboto+Mono:wght@400&display=swap" rel="stylesheet">
+    <!-- Tesseract JS -->
+    <script src="https://unpkg.com/tesseract.js@4.0.2/dist/tesseract.min.js"></script>
+    <!-- Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        :root {
+            --accent: #2563eb;
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --text: #1e293b;
+            --border: #cbd5e1;
+        }
+
+        body {
+            font-family: 'Manrope', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            background: var(--card);
+            border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            overflow: hidden;
+            border: 1px solid var(--border);
+        }
+
+        @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+
+        /* Left Sidebar - Controls */
+        .sidebar {
+            background: #f8fafc;
+            border-right: 1px solid var(--border);
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .brand { font-size: 1.25rem; font-weight: 800; color: var(--accent); display: flex; align-items: center; gap: 8px; }
+        
+        .upload-box {
+            border: 2px dashed #94a3b8;
+            border-radius: 12px;
+            padding: 30px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: 0.2s;
+            background: #fff;
+        }
+        .upload-box:hover { border-color: var(--accent); background: #eff6ff; }
+        
+        .preview-area {
+            width: 100%;
+            min-height: 150px;
+            background: #000;
+            border-radius: 8px;
+            display: none;
+            overflow: hidden;
+            position: relative;
+        }
+        .preview-area img { width: 100%; height: auto; display: block; }
+        .preview-label {
+            position: absolute; bottom: 0; left: 0; right: 0;
+            background: rgba(0,0,0,0.7); color: #fff;
+            font-size: 0.7rem; padding: 4px; text-align: center;
+        }
+
+        .settings-group { display: flex; flex-direction: column; gap: 10px; }
+        .settings-group label { font-size: 0.9rem; font-weight: 600; }
+        
+        select, .btn {
+            width: 100%; padding: 10px; border-radius: 8px;
+            border: 1px solid var(--border); font-family: inherit;
+        }
+
+        .btn-primary {
+            background: var(--accent); color: white; border: none;
+            font-weight: 700; cursor: pointer; transition: 0.2s;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        .btn-primary:hover { background: #1d4ed8; transform: translateY(-1px); }
+        .btn-primary:disabled { background: #94a3b8; cursor: not-allowed; }
+
+        /* Right Side - Editor */
+        .editor {
+            display: flex;
+            flex-direction: column;
+            height: 85vh;
+            position: relative;
+        }
+
+        .toolbar {
+            padding: 15px 25px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #fff;
+        }
+        
+        .status-badge {
+            font-size: 0.85rem; padding: 4px 10px;
+            background: #e2e8f0; border-radius: 20px;
+            font-weight: 600; color: #475569;
+        }
+
+        textarea {
+            flex: 1;
+            padding: 30px;
+            border: none;
+            resize: none;
+            outline: none;
+            font-family: 'Roboto Mono', monospace; /* Best for layout */
+            font-size: 14px;
+            line-height: 1.6;
+            color: #334155;
+            white-space: pre-wrap; /* Wrap long lines but keep spaces */
+        }
+
+        /* Loading Overlay */
+        .loader {
+            position: absolute; inset: 0;
+            background: rgba(255,255,255,0.9);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+        }
+        .spinner {
+            width: 48px; height: 48px;
+            border: 5px solid #e2e8f0; border-top-color: var(--accent);
+            border-radius: 50%; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Toggle Switch */
+        .switch-container {
+            display: flex; align-items: center; justify-content: space-between;
+            font-size: 0.9rem; color: #475569;
+        }
+        .switch {
+            position: relative; display: inline-block; width: 40px; height: 22px;
+        }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #cbd5e1; transition: .4s; border-radius: 34px;
+        }
+        .slider:before {
+            position: absolute; content: "";
+            height: 16px; width: 16px; left: 3px; bottom: 3px;
+            background-color: white; transition: .4s; border-radius: 50%;
+        }
+        input:checked + .slider { background-color: var(--accent); }
+        input:checked + .slider:before { transform: translateX(18px); }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- Sidebar -->
+    <div class="sidebar">
+        <div class="brand"><i class="fa-solid fa-cube"></i> OCR Pro V3</div>
+        
+        <div class="upload-box" id="dropZone">
+            <i class="fa-solid fa-cloud-arrow-up" style="font-size: 2rem; color: #94a3b8; margin-bottom: 10px;"></i>
+            <div>Click or Drop Image</div>
+            <input type="file" id="fileInput" hidden accept="image/*">
+        </div>
+
+        <!-- Preview (What AI Sees) -->
+        <div class="preview-area" id="previewContainer">
+            <img id="processedImg" alt="AI Input">
+            <div class="preview-label">Enhanced AI Vision (2x Zoom)</div>
+        </div>
+
+        <!-- Language removed from here -->
+
+        <div class="settings-group">
+            <div class="switch-container">
+                <span>Upscale Image (Fix Small Text)</span>
+                <label class="switch">
+                    <input type="checkbox" id="upscaleCheck" checked>
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div class="switch-container" style="margin-top:10px;">
+                <span>Preserve Paragraphs</span>
+                <label class="switch">
+                    <input type="checkbox" id="layoutCheck" checked>
+                    <span class="slider"></span>
+                </label>
+            </div>
+        </div>
+
+        <button class="btn btn-primary" id="convertBtn" disabled>
+            <i class="fa-solid fa-bolt"></i> Start Extraction
+        </button>
+    </div>
+
+    <!-- Main Editor -->
+    <div class="editor">
+        <div class="loader" id="loader">
+            <div class="spinner"></div>
+            <h3 style="margin-top: 15px; color:#475569;">AI Processing...</h3>
+            <p id="progressText" style="font-size: 0.9rem; color: #94a3b8;">Initializing</p>
+        </div>
+
+        <div class="toolbar">
+            <div class="status-badge" id="statusBadge">Ready</div>
+            <div style="display: flex; gap: 10px;">
+                <button class="btn" onclick="copyText()" style="width: auto; padding: 6px 15px;">
+                    <i class="fa-regular fa-copy"></i> Copy
+                </button>
+                <button class="btn" onclick="downloadText()" style="width: auto; padding: 6px 15px;">
+                    <i class="fa-solid fa-download"></i> Save
+                </button>
+            </div>
+        </div>
+        <textarea id="outputText" placeholder="Result text will appear here..."></textarea>
+    </div>
+</div>
+
+<!-- Hidden Canvas for Image Processing -->
+<canvas id="canvas" style="display: none;"></canvas>
+
+<script>
+    const fileInput = document.getElementById('fileInput');
+    const dropZone = document.getElementById('dropZone');
+    const processedImg = document.getElementById('processedImg');
+    const previewContainer = document.getElementById('previewContainer');
+    const convertBtn = document.getElementById('convertBtn');
+    const outputText = document.getElementById('outputText');
+    const loader = document.getElementById('loader');
+    const progressText = document.getElementById('progressText');
+    const statusBadge = document.getElementById('statusBadge');
+    
+    let originalImage = new Image();
+
+    // Event Listeners
+    dropZone.addEventListener('click', () => fileInput.click());
+    
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.style.borderColor = '#2563eb';
+        dropZone.style.background = '#eff6ff';
+    });
+    
+    dropZone.addEventListener('dragleave', () => {
+        dropZone.style.borderColor = '#94a3b8';
+        dropZone.style.background = '#fff';
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.style.borderColor = '#94a3b8';
+        dropZone.style.background = '#fff';
+        if(e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
+    });
+
+    fileInput.addEventListener('change', (e) => {
+        if(e.target.files.length) loadFile(e.target.files[0]);
+    });
+
+    // Paste Support
+    document.addEventListener('paste', (e) => {
+        const items = e.clipboardData.items;
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].type.indexOf('image') !== -1) {
+                loadFile(items[i].getAsFile());
+            }
+        }
+    });
+
+    function loadFile(file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            originalImage.onload = () => {
+                // Show raw preview instantly
+                previewContainer.style.display = 'block';
+                processedImg.src = originalImage.src; 
+                convertBtn.disabled = false;
+                outputText.value = '';
+                statusBadge.innerText = "Image Loaded";
+            };
+            originalImage.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // --- CORE MAGIC: UPSCALE & PROCESS ---
+    function prepareImage() {
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const upscale = document.getElementById('upscaleCheck').checked;
+
+        // Agar upscale checked hai toh 2x size karo (Small text fix)
+        const scaleFactor = upscale ? 2.5 : 1;
+        
+        canvas.width = originalImage.width * scaleFactor;
+        canvas.height = originalImage.height * scaleFactor;
+
+        // Draw image stretched
+        ctx.drawImage(originalImage, 0, 0, canvas.width, canvas.height);
+
+        // Convert to Grayscale (Better for OCR)
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const data = imgData.data;
+        
+        for (let i = 0; i < data.length; i += 4) {
+            const avg = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114);
+            // No harsh thresholding, just grayscale to keep details
+            data[i] = avg;     // R
+            data[i + 1] = avg; // G
+            data[i + 2] = avg; // B
+        }
+        ctx.putImageData(imgData, 0, 0);
+
+        // Preview update karein taake user dekhe AI kya parh raha hai
+        const processedDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+        processedImg.src = processedDataUrl;
+        
+        return processedDataUrl; // Return for Tesseract
+    }
+
+    convertBtn.addEventListener('click', async () => {
+        loader.style.display = 'flex';
+        convertBtn.disabled = true;
+        statusBadge.innerText = "Processing...";
+
+        try {
+            // 1. Image ko tayar karo
+            progressText.innerText = "Optimizing Image Resolution...";
+            const optimizedImage = prepareImage();
+
+            // 2. Setup Tesseract
+            // Language selection logic removed - Defaulting to English
+            const lang = 'eng';
+            const preserveLayout = document.getElementById('layoutCheck').checked;
+
+            const worker = await Tesseract.createWorker({
+                logger: m => {
+                    if(m.status === 'recognizing text') {
+                        progressText.innerText = `Scanning: ${Math.floor(m.progress * 100)}%`;
+                    } else {
+                        progressText.innerText = m.status;
+                    }
+                }
+            });
+
+            await worker.loadLanguage(lang);
+            await worker.initialize(lang);
+
+            // 3. Parameters set karo
+            // PSM 6 = Assume a single uniform block of text (Great for paragraphs)
+            // PSM 3 = Auto (Default)
+            // Hum PSM 6 use karenge agar layout critical hai
+            await worker.setParameters({
+                preserve_interword_spaces: preserveLayout ? '1' : '0',
+                tessedit_pageseg_mode: '3', // Auto segmentation
+            });
+
+            // 4. Run Recognition
+            const { data } = await worker.recognize(optimizedImage);
+            
+            outputText.value = data.text;
+            statusBadge.innerText = `Done (Confidence: ${data.confidence}%)`;
+            
+            await worker.terminate();
+
+        } catch (error) {
+            console.error(error);
+            alert("Error: " + error.message);
+            statusBadge.innerText = "Error";
+        } finally {
+            loader.style.display = 'none';
+            convertBtn.disabled = false;
+        }
+    });
+
+    function copyText() {
+        navigator.clipboard.writeText(outputText.value);
+        statusBadge.innerText = "Copied to Clipboard!";
+        setTimeout(() => statusBadge.innerText = "Ready", 2000);
+    }
+
+    function downloadText() {
+        const blob = new Blob([outputText.value], {type: 'text/plain'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'extracted_text.txt';
+        a.click();
+    }
+</script>
+
+</body>
+</html>
